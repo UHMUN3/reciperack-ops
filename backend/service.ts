@@ -263,13 +263,7 @@ export function matchRecipes(db: DB, ingredientIds: number[]): RecipeMatch[] {
        FROM recipes r
        JOIN recipe_totals rt ON rt.recipe_id = r.id
        LEFT JOIN recipe_matches rm ON rm.recipe_id = r.id
-       ORDER BY
-         CASE
-           WHEN COALESCE(rm.matched, 0) = rt.total THEN 0
-           WHEN COALESCE(rm.matched, 0) > 0 THEN 1
-           ELSE 2
-         END,
-         r.title`
+       ORDER BY r.title`
     )
     .all(...ingredientIds, ...ingredientIds) as Array<{
       id: number;
