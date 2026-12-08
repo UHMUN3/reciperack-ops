@@ -10,6 +10,15 @@ All notable changes to RecipeRack are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-07
+
+### Added
+- `GET /api/health` reports the running version, database status and
+  uptime, and answers 503 when the database is unavailable. It is exempt
+  from rate limiting so load balancers and uptime monitors can poll it.
+- The release smoke test checks that the bundle reports its own version
+  as healthy, and NF1 times the new endpoint.
+
 ## [1.0.0] - 2026-12-07
 
 First operationalized release of the existing RecipeRack application.
@@ -38,5 +47,6 @@ First operationalized release of the existing RecipeRack application.
 - Repeated `q` parameters and invalid `ingredientIds` caused 500s or were
   silently ignored; both return 400.
 
-[Unreleased]: https://github.com/UHMUN3/reciperack-ops/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/UHMUN3/reciperack-ops/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/UHMUN3/reciperack-ops/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/UHMUN3/reciperack-ops/releases/tag/v1.0.0

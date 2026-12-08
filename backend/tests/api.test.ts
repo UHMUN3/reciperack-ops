@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { openDb, applySchema, type DB } from "../db.ts";
-import { createApp, type AppOptions } from "../server.ts";
+import { createApp, VERSION, type AppOptions } from "../server.ts";
 import { createLogger, type LogEntry } from "../logger.ts";
 
 interface TestApp {
@@ -202,5 +202,35 @@ describe("API integration: unexpected server errors", () => {
     assert.equal(event.level, "error");
     assert.equal(event.requestId, body.requestId);
     assert.match(String(event.stack), /at /);
+  });
+});
+
+describe("API integration: health check", () => {
+  let t: TestApp;
+  before(async () => { t = await startApp({ rateLimitMax: 2 }); });
+  after(async () => { await t.close(); });
+
+  it("reports the running version and a healthy database", async () => {
+    const res = await fetch(`${t.base}/api/health`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { status: string; version: string; database: string };
+    assert.equal(body.status, "ok");
+    assert.equal(body.version, VERSION);
+    assert.match(body.version, /^\d+\.\d+\.\d+$/);
+    assert.equal(body.database, "ok");
+  });
+
+  it("is not rate limited, so frequent probes never lock out a client", async () => {
+    for (let i = 0; i < 5; i++) assert.equal((await fetch(`${t.base}/api/health`)).status, 200);
+  });
+
+  it("answers 503 when the database is unavailable", async () => {
+    t.db.close();
+    const res = await fetch(`${t.base}/api/health`);
+    assert.equal(res.status, 503);
+    assert.deepEqual(
+      { ...((await res.json()) as object), uptimeSeconds: 0 },
+      { status: "degraded", version: VERSION, database: "unavailable", uptimeSeconds: 0 }
+    );
   });
 });
