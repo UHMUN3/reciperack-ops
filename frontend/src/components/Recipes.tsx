@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import type { Recipe } from "../types.ts";
 import { recipes as recipesApi } from "../api.ts";
+import { LIMITS, validateRecipe, type RecipeField } from "../validation.ts";
 
 // ─── Recipe Modal ─────────────────────────────────────────────────────────────
 
@@ -19,6 +20,7 @@ function RecipeModal({ editing, onClose, onSaved }: ModalProps) {
     editing ? editing.instructions.join("\n") : ""
   );
   const [error, setError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<Set<RecipeField>>(new Set());
   const [saving, setSaving] = useState(false);
 
   async function handleSave() {
@@ -30,6 +32,15 @@ function RecipeModal({ editing, onClose, onSaved }: ModalProps) {
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean);
+
+    // Client-side validation (NFR-2): stop here, without calling the API,
+    // when the recipe is incomplete. The server repeats these checks.
+    const problems = validateRecipe({ title, ingredients: ingredientsList, instructions: instructionsList });
+    setInvalid(new Set(problems.map((p) => p.field)));
+    if (problems.length) {
+      setError(problems.map((p) => p.message).join("; "));
+      return;
+    }
 
     setSaving(true);
     setError(null);
@@ -66,7 +77,7 @@ function RecipeModal({ editing, onClose, onSaved }: ModalProps) {
         </h2>
 
         {error && (
-          <div className="mb-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2">
+          <div role="alert" className="mb-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2">
             {error}
           </div>
         )}
@@ -78,7 +89,9 @@ function RecipeModal({ editing, onClose, onSaved }: ModalProps) {
           <input
             id="title"
             type="text"
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+            maxLength={LIMITS.titleMax}
+            aria-invalid={invalid.has("title")}
+            className="w-full border border-gray-300 aria-invalid:border-red-400 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
@@ -92,7 +105,8 @@ function RecipeModal({ editing, onClose, onSaved }: ModalProps) {
             id="ingredients"
             type="text"
             placeholder="flour, sugar, eggs"
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+            aria-invalid={invalid.has("ingredients")}
+            className="w-full border border-gray-300 aria-invalid:border-red-400 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
             value={ingredientsText}
             onChange={(e) => setIngredientsText(e.target.value)}
           />
@@ -107,7 +121,8 @@ function RecipeModal({ editing, onClose, onSaved }: ModalProps) {
             id="instructions"
             rows={4}
             placeholder="One step per line"
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 resize-none"
+            aria-invalid={invalid.has("instructions")}
+            className="w-full border border-gray-300 aria-invalid:border-red-400 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 resize-none"
             value={instructionsText}
             onChange={(e) => setInstructionsText(e.target.value)}
           />
@@ -181,11 +196,16 @@ export default function Recipes() {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Recipe | null>(null);
   const [viewing, setViewing] = useState<Recipe | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function load(q?: string) {
-    const data = await recipesApi.list(q);
-    setRecipeList(data);
+    try {
+      setRecipeList(await recipesApi.list(q));
+      setError(null);
+    } catch (err) {
+      setError(`Could not load recipes: ${(err as Error).message}`);
+    }
   }
 
   useEffect(() => {
@@ -201,7 +221,11 @@ export default function Recipes() {
   }
 
   async function handleDelete(id: number) {
-    await recipesApi.delete(id);
+    try {
+      await recipesApi.delete(id);
+    } catch (err) {
+      setError(`Could not delete the recipe: ${(err as Error).message}`);
+    }
     void load(search);
   }
 
@@ -231,6 +255,12 @@ export default function Recipes() {
           Add Recipe
         </button>
       </div>
+
+      {error && (
+        <div role="alert" className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2">
+          {error}
+        </div>
+      )}
 
       <input
         type="text"
