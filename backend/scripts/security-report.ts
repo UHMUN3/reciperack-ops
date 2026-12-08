@@ -42,15 +42,15 @@ const entries: Entry[] = readFileSync(file, "utf8")
 const WINDOW_MS = 5 * 60 * 1000;
 const RULES = [
   { name: "Request flood", events: ["security:rate_limited"], threshold: 1, severity: "HIGH",
-    action: "Block or throttle the IP at the edge; check for a scripted client." },
+    action: "Throttle or block the IP at the edge; look for a scripted client." },
   { name: "Route scanning", events: ["security:unknown_route"], threshold: 5, severity: "MEDIUM",
-    action: "Probing for admin or secret paths; consider an edge block." },
+    action: "Probing for admin or secret paths; consider blocking the IP." },
   { name: "Id enumeration", events: ["security:not_found"], threshold: 20, severity: "MEDIUM",
-    action: "Sequential 404s suggest scraping or enumeration." },
+    action: "Sequential 404s suggest scraping or id enumeration." },
   { name: "Input fuzzing", events: ["security:validation_failed", "security:malformed_body"], threshold: 10, severity: "MEDIUM",
-    action: "Repeated invalid input from one client; check for an attack tool or a broken client release." },
+    action: "Repeated invalid input: an attack tool or a broken client release." },
   { name: "Server errors", events: ["security:server_error"], threshold: 1, severity: "HIGH",
-    action: "Look up the requestId in the log; page the on-call engineer." },
+    action: "Look up the requestId in the log and page the on-call engineer." },
   { name: "NFR-1 budget exceeded", events: ["perf:slow_request"], threshold: 1, severity: "LOW",
     action: "A request took over 500 ms; check load and recent releases." },
 ] as const;
@@ -97,7 +97,8 @@ for (const rule of RULES) {
       fired++;
       const example = list.find((e) => e.requestId)?.requestId;
       console.log(`  [${rule.severity}] ${rule.name}: ${peak} events from ${ip} (threshold ${rule.threshold})`);
-      console.log(`         ${rule.action}${example ? ` First requestId: ${example}` : ""}`);
+      console.log(`      ${rule.action}`);
+      if (example) console.log(`      First requestId: ${example}`);
     }
   }
 }

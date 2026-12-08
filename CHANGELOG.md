@@ -19,6 +19,10 @@ All notable changes to RecipeRack are recorded here. The format follows
 - The release smoke test checks that the bundle reports its own version
   as healthy, and NF1 times the new endpoint.
 
+### Changed
+- The security report prints each alert's first request id on its own
+  line so it fits a 100-column terminal.
+
 ## [1.0.0] - 2026-12-07
 
 First operationalized release of the existing RecipeRack application.
