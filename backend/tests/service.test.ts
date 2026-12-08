@@ -330,3 +330,94 @@ describe("matchRecipes", () => {
     assert.ok(elapsed < 1000, `matchRecipes took ${elapsed}ms, expected < 1000ms`);
   });
 });
+
+// ─── Regression tests for defects found while probing the starter API ────────
+// Each test below failed against the starter code and documents a fix that
+// keeps the service in line with US-1, US-2 and NFR-2.
+
+describe("input validation (regressions)", () => {
+  let db: DB;
+  before(() => { db = freshDb(); });
+
+  it("rejects a whitespace-only title", () => {
+    assert.throws(
+      () => createRecipe(db, { title: "   ", ingredients: ["flour"], instructions: ["mix"] }),
+      { name: "ValidationError", message: /title/i }
+    );
+  });
+
+  it("rejects a recipe whose ingredient names are all blank", () => {
+    assert.throws(
+      () => createRecipe(db, { title: "Ghost", ingredients: ["  ", ""], instructions: ["mix"] }),
+      { name: "ValidationError", message: /ingredient/i }
+    );
+    assert.equal(searchRecipes(db, "ghost").length, 0, "nothing should be stored");
+  });
+
+  it("trims instruction steps and rejects blank-only instructions", () => {
+    assert.throws(
+      () => createRecipe(db, { title: "Blank Steps", ingredients: ["flour"], instructions: ["   "] }),
+      { name: "ValidationError", message: /instruction/i }
+    );
+    const r = createRecipe(db, { title: "Tidy", ingredients: ["flour"], instructions: ["  Mix  ", "", "Bake"] });
+    assert.deepEqual(r.instructions, ["Mix", "Bake"]);
+  });
+
+  it("rejects a title longer than 200 characters", () => {
+    assert.throws(
+      () => createRecipe(db, { title: "A".repeat(201), ingredients: ["flour"], instructions: ["mix"] }),
+      { name: "ValidationError", message: /title/i }
+    );
+  });
+});
+
+describe("updateRecipe and deleteRecipe edge cases (regressions)", () => {
+  let db: DB;
+  before(() => { db = freshDb(); });
+
+  it("throws NotFoundError when updating a recipe that does not exist", () => {
+    assert.throws(
+      () => updateRecipe(db, 99999, { title: "Nope", ingredients: ["salt"], instructions: ["none"] }),
+      { name: "NotFoundError" }
+    );
+  });
+
+  it("rejects a whitespace-only title on update and keeps the stored recipe unchanged", () => {
+    const r = createRecipe(db, { title: "Keep Me", ingredients: ["rice"], instructions: ["cook"] });
+    assert.throws(
+      () => updateRecipe(db, r.id, { title: "  ", ingredients: ["beans"], instructions: ["stir"] }),
+      { name: "ValidationError", message: /title/i }
+    );
+    const after = getRecipe(db, r.id);
+    assert.ok(after);
+    assert.equal(after.title, "Keep Me");
+    assert.deepEqual(after.ingredients.map((i) => i.name), ["rice"]);
+  });
+
+  it("reports whether a delete removed anything", () => {
+    const r = createRecipe(db, { title: "Temp", ingredients: ["x"], instructions: ["y"] });
+    assert.equal(deleteRecipe(db, r.id), true);
+    assert.equal(deleteRecipe(db, r.id), false);
+  });
+});
+
+describe("matchRecipes missing ingredients (US-1 regression)", () => {
+  let db: DB;
+  let ids: Record<string, number>;
+  before(() => {
+    db = freshDb();
+    createRecipe(db, { title: "Omelette", ingredients: ["eggs", "butter"], instructions: ["cook"] });
+    createRecipe(db, { title: "Pancakes", ingredients: ["eggs", "flour", "milk"], instructions: ["cook"] });
+    const rows = db.prepare("SELECT id, name FROM ingredients").all() as { id: number; name: string }[];
+    ids = Object.fromEntries(rows.map((r) => [r.name, r.id]));
+  });
+
+  it("lists the missing ingredients of a partial match and none for a full match", () => {
+    const results = matchRecipes(db, [ids.eggs, ids.butter]);
+    const omelette = results.find((r) => r.title === "Omelette");
+    const pancakes = results.find((r) => r.title === "Pancakes");
+    assert.ok(omelette && pancakes);
+    assert.deepEqual(omelette.missing, []);
+    assert.deepEqual(pancakes.missing.map((i) => i.name), ["flour", "milk"]);
+  });
+});
