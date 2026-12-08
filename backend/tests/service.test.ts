@@ -32,7 +32,16 @@ describe("createRecipe", () => {
   // TODO-1a: Verify that creating a recipe returns the correct title, a positive id,
   //          the expected instructions, and the right number of ingredients.
   it("creates a recipe and returns it with ingredients", () => {
-    assert.fail("TODO — implement this test");
+    const r = createRecipe(db, {
+      title: "Garlic Bread",
+      ingredients: ["bread", "butter", "garlic"],
+      instructions: ["Mix butter and garlic", "Spread on bread", "Bake 10 minutes"],
+    });
+    assert.equal(r.title, "Garlic Bread");
+    assert.ok(Number.isInteger(r.id) && r.id > 0, `expected a positive id, got ${r.id}`);
+    assert.deepEqual(r.instructions, ["Mix butter and garlic", "Spread on bread", "Bake 10 minutes"]);
+    assert.equal(r.ingredients.length, 3);
+    assert.deepEqual(r.ingredients.map((i) => i.name).sort(), ["bread", "butter", "garlic"]);
   });
 
   it("normalizes ingredient names to lowercase-trimmed", () => {
@@ -61,7 +70,10 @@ describe("createRecipe", () => {
 
   // TODO-1b: Verify that createRecipe throws an error when given an empty title.
   it("throws when title is missing", () => {
-    assert.fail("TODO — implement this test");
+    assert.throws(
+      () => createRecipe(db, { title: "", ingredients: ["flour"], instructions: ["mix"] }),
+      /title/i
+    );
   });
 
   it("throws when ingredients are empty", () => {
@@ -134,7 +146,11 @@ describe("searchRecipes", () => {
   //          Hint: choose a search term that uniquely matches one recipe title
   //          without accidentally matching others (e.g. "cake" appears in "Pancakes" too).
   it("filters by title (case-insensitive)", () => {
-    assert.fail("TODO — implement this test");
+    // "cUpCaKeS" appears only in the title "Vanilla Cupcakes" (not in "Pancakes"
+    // and not in any ingredient name), so exactly one recipe should come back.
+    const results = searchRecipes(db, "cUpCaKeS");
+    assert.equal(results.length, 1);
+    assert.equal(results[0].title, "Vanilla Cupcakes");
   });
 
   it("filters by ingredient name", () => {
@@ -256,7 +272,10 @@ describe("matchRecipes", () => {
   // TODO-1d: Verify that matchRecipes classifies a recipe as "full" when
   //          the user has all of its ingredients.
   it("classifies full match when user has all ingredients", () => {
-    assert.fail("TODO — implement this test");
+    const results = matchRecipes(db, [eggsId, butterId]);
+    const omelette = results.find((r) => r.title === "Omelette");
+    assert.ok(omelette);
+    assert.equal(omelette.match, "full");
   });
 
   it("classifies partial match when user has some ingredients", () => {
@@ -276,7 +295,14 @@ describe("matchRecipes", () => {
   // TODO-1e: Verify that matchRecipes returns results sorted so that full matches
   //          come before partial, and partial before none.
   it("orders full before partial before none", () => {
-    assert.fail("TODO — implement this test");
+    // eggs + butter: Omelette is full, Pancakes is partial (eggs), Bread is none.
+    const results = matchRecipes(db, [eggsId, butterId]);
+    const rank = { full: 0, partial: 1, none: 2 } as const;
+    const ranks = results.map((r) => rank[r.match]);
+    for (let i = 1; i < ranks.length; i++) {
+      assert.ok(ranks[i - 1] <= ranks[i], `result ${i} (${results[i].title}) is out of order`);
+    }
+    assert.deepEqual(results.map((r) => r.title), ["Omelette", "Pancakes", "Bread"]);
   });
 
   it("returns all recipes when no ingredientIds given", () => {
