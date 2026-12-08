@@ -63,7 +63,7 @@ cd e2e && npm install && npx playwright install --with-deps chromium && npx play
 | Layer | Where | What it proves |
 |---|---|---|
 | Unit (32) | `backend/tests/service.test.ts` | Service rules: create, validation, search, match classification and order, missing ingredients |
-| Integration (12) | `backend/tests/api.test.ts` | The real Express app over HTTP: status codes, JSON errors, security headers, rate limiting and log events |
+| Integration (15) | `backend/tests/api.test.ts` | The real Express app over HTTP: status codes, JSON errors, security headers, rate limiting and log events |
 | End-to-end (19) | `e2e/spec/*.spec.ts` | **F1** discovery (US-1), **F2** recipe lifecycle (US-2), **NF1** performance with 500 recipes (NFR-1), **NF2** input validation (NFR-2) |
 
 Playwright runs the `functional` project (F1, F2, NF2) first and the `performance` project (NF1) after it, writes an HTML report to `e2e/playwright-report/` (`npx playwright show-report`) and attaches NF1 timings and step screenshots to it.
@@ -82,6 +82,8 @@ Playwright runs the `functional` project (F1, F2, NF2) first and the `performanc
 | `security:server_error` | Unexpected error, with the stack trace kept in the log only |
 | `perf:slow_request` | A request exceeded the 500 ms NFR-1 budget |
 | `audit:recipe_created` / `_updated` / `_deleted` | Data changes, by recipe id |
+
+`GET /api/health` returns `{ status, version, database, uptimeSeconds }` (503 if the database is unavailable) for load balancers and uptime monitors; it is not rate limited.
 
 To see the monitoring and its alert rules at work:
 
@@ -120,7 +122,7 @@ git tag -a v1.2.0 -m "RecipeRack v1.2.0" && git push origin v1.2.0
 
 The tag starts `.github/workflows/release.yml`, which checks the tag matches the package versions and the changelog, reruns the full CI pipeline, builds `reciperack-vX.Y.Z.tar.gz` (`scripts/package-release.sh`), starts it and smoke-tests it (`scripts/smoke-test.sh`), then publishes a GitHub Release with the bundle and its SHA-256 checksum.
 
-**Deploying a release:** unpack the bundle, then `cd backend && npm ci --omit=dev && STATIC_DIR=../frontend/dist DB_PATH=/path/to/reciperack.db node server.ts`. **Rolling back:** redeploy the previous release's bundle against the same database (back the database up before each deploy; schema changes must stay backward compatible for one release).
+**Deploying a release:** unpack the bundle, then `cd backend && npm ci --omit=dev && STATIC_DIR=../frontend/dist DB_PATH=/path/to/reciperack.db node server.ts`. **Rolling back:** redeploy the previous release's bundle against the same database (back the database up before each deploy; schema changes must stay backward compatible for one release). After either, `curl /api/health` confirms which version is live.
 
 ## Troubleshooting
 

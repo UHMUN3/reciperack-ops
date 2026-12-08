@@ -129,6 +129,26 @@ export function createApp({
   app.use(requestContext());
   app.use(requestLogger({ log, slowRequestMs }));
   app.use(securityHeaders());
+
+  // Health check for load balancers, uptime monitors and post-deploy checks:
+  // reports the running version and whether the database answers. It sits
+  // before the rate limiter so frequent probes never use up a client's quota.
+  const startedAt = Date.now();
+  app.get("/api/health", (_req, res) => {
+    let database = "ok";
+    try {
+      db.prepare("SELECT 1").get();
+    } catch {
+      database = "unavailable";
+    }
+    res.status(database === "ok" ? 200 : 503).json({
+      status: database === "ok" ? "ok" : "degraded",
+      version: VERSION,
+      database,
+      uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
+    });
+  });
+
   app.use("/api", rateLimiter({ limit: rateLimitMax, log }));
   app.use(express.json({ limit: "100kb" }));
 

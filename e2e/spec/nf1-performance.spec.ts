@@ -99,6 +99,7 @@ test.describe("NF1 – Performance", () => {
       "GET /api/recipes/:id": () => page.request.get(`/api/recipes/${target[0].id}`),
       "GET /api/ingredients?q=": () => page.request.get("/api/ingredients?q=sa"),
       "GET /api/discover": () => page.request.get(`/api/discover?ingredientIds=${ids.join(",")}`),
+      "GET /api/health": () => page.request.get("/api/health"),
       "POST /api/recipes": async () => {
         const res = await page.request.post("/api/recipes", { data: recipe });
         scratchIds.push(((await res.json()) as { id: number }).id);
