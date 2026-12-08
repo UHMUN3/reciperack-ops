@@ -54,13 +54,10 @@ export default function Discover() {
   const [selected, setSelected] = useState<Ingredient[]>([]);
   const [matches, setMatches] = useState<RecipeMatch[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Load initial match list (all recipes as none)
-  useEffect(() => {
-    discoverApi.match([]).then(setMatches).catch(() => {});
-  }, []);
 
   // Fetch suggestions when query changes
   useEffect(() => {
@@ -76,14 +73,21 @@ export default function Discover() {
         const selectedIds = new Set(selected.map((s) => s.id));
         setSuggestions(list.filter((i) => !selectedIds.has(i.id)));
         setShowSuggestions(true);
-      }).catch(() => {});
+      }).catch((err: Error) => setError(`Could not load ingredient suggestions: ${err.message}`));
     }, 200);
   }, [query, selected]);
 
-  // Re-run discover when selected ingredients change
+  // Load the match list on mount (all recipes as "none") and re-run it
+  // whenever the selected ingredients change
   useEffect(() => {
     const ids = selected.map((i) => i.id);
-    discoverApi.match(ids).then(setMatches).catch(() => {});
+    discoverApi
+      .match(ids)
+      .then((list) => {
+        setMatches(list);
+        setError(null);
+      })
+      .catch((err: Error) => setError(`Could not load recipes: ${err.message}`));
   }, [selected]);
 
   function selectIngredient(ing: Ingredient) {
@@ -104,6 +108,12 @@ export default function Discover() {
       <p className="text-gray-500 text-sm mb-4">
         Select ingredients you have — recipes will update automatically.
       </p>
+
+      {error && (
+        <div role="alert" className="max-w-md mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2">
+          {error}
+        </div>
+      )}
 
       {/* Ingredient autocomplete */}
       <div className="relative max-w-md mb-4">
@@ -174,6 +184,11 @@ export default function Discover() {
               <div className="text-xs text-gray-400 mt-0.5">
                 {recipe.ingredients.map((i) => i.name).join(", ")}
               </div>
+              {recipe.match === "partial" && recipe.missing.length > 0 && (
+                <div data-testid="missing-ingredients" className="text-xs text-amber-700 mt-0.5">
+                  Missing: {recipe.missing.map((i) => i.name).join(", ")}
+                </div>
+              )}
             </div>
           </div>
         ))}

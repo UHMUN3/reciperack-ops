@@ -14,4 +14,6 @@ export type MatchType = "full" | "partial" | "none";
 
 export interface RecipeMatch extends Recipe {
   match: MatchType;
+  /** Recipe ingredients the user has not selected (empty for a full match). */
+  missing: Ingredient[];
 }

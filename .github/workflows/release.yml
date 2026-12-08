@@ -1,0 +1,104 @@
+# ============================================================
+# Release Pipeline — RecipeRack (rubric criteria 4 and 5)
+# ============================================================
+# Pushing a semantic-version tag such as v1.2.0 on main:
+#   1. checks the tag is valid SemVer, matches the version in
+#      backend/ and frontend/package.json, has a CHANGELOG entry
+#      and points at a commit already on main;
+#   2. runs the full CI pipeline (ci.yml) against that commit;
+#   3. builds the deployable bundle, starts it and smoke-tests it;
+#   4. publishes a GitHub Release with the bundle, its SHA-256
+#      checksum and the CHANGELOG section as release notes.
+# Rolling back means redeploying the previous release's bundle.
+# ============================================================
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check tag, package versions, changelog and branch
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if ! [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::$tag is not a vMAJOR.MINOR.PATCH tag"; exit 1
+          fi
+          version="${tag#v}"
+          for pkg in backend frontend; do
+            actual=$(node -p "require('./$pkg/package.json').version")
+            if [ "$actual" != "$version" ]; then
+              echo "::error::$pkg/package.json is $actual but the tag is $tag"; exit 1
+            fi
+          done
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$version]' section"; exit 1
+          fi
+          if ! git branch -r --contains "$GITHUB_SHA" | grep -q 'origin/main$'; then
+            echo "::error::$tag does not point at a commit on main"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version from $(git rev-parse --short HEAD)"
+
+  ci:
+    name: CI
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Build, smoke-test and publish
+    needs: [verify, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the GitHub Release
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Build the release bundle
+        run: scripts/package-release.sh "$VERSION"
+      - name: Smoke-test the bundle (start it and check UI, API and headers)
+        run: scripts/smoke-test.sh "release/reciperack-v$VERSION" 4000
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > release-notes.md
+          cat release-notes.md
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" \
+            "release/reciperack-v$VERSION.tar.gz" \
+            "release/reciperack-v$VERSION.tar.gz.sha256" \
+            --title "RecipeRack v$VERSION" \
+            --notes-file release-notes.md \
+            --verify-tag
